@@ -1,15 +1,8 @@
 # vUDS 详细设计
 
-| 项目 | 内容 |
-|---|---|
-| 版本 | v1.12 |
-| 日期 | 2026-11-27 |
-| 状态 | 已评审（T004 RX + T005 TX + T006 会话/S3 + T007 SecurityAccess + T008 DID + T009 DTC + T010 验证基线 + 边界加固） |
-| 修订 | v1.12：补充 `can_open` `IFF_UP` 检查、`can_send` 按 `dlc` 拷贝、`isotp_init` 收发 ID 互斥、`on_first_frame`/`on_rx_abort` 暂停/恢复 S3 与完成回调统计口径 |
-| 关联文档 | [需求规格](requirements.md)、[系统架构](architecture.md)、[AGENTS.md](../../AGENTS.md) |
-| 变更规则 | 见[需求规格第 7 节](requirements.md#7-文档变更规则) |
+> 相关文档：[需求规格](requirements.md) · [系统架构](architecture.md) · [工程规范](../../AGENTS.md)
 
-本文件是 CAN、ISO-TP、UDS、接口、状态机、数据表、错误处理和测试矩阵的权威来源。
+本文件说明 CAN、ISO-TP、UDS、接口契约、状态机、数据表、错误处理和测试矩阵。
 
 ## 1. 通信基础规格
 
@@ -20,7 +13,7 @@
 | 物理请求 ID | 0x7E0（Tester → ECU） |
 | 物理响应 ID | 0x7E8（ECU → Tester） |
 | 功能寻址 | 不支持（收到 0x7DF 直接忽略） |
-| 帧 DLC | ISO-TP 帧恒为 8；发送方将未用字节填为 0xAA，T004 接收方严格要求 DLC=8 且未用字节为 0xAA |
+| 帧 DLC | ISO-TP 帧恒为 8；发送方将未用字节填为 0xAA，接收方严格要求 DLC=8 且未用字节为 0xAA |
 | CAN RAW 过滤器 | 只接收 rx_id = 0x7E0，内核层过滤无关帧 |
 
 ### 1.1 CAN 驱动接口
@@ -112,7 +105,7 @@ Byte2: STmin（0x00-0x7F = 毫秒；0xF1-0xF9 = 100-900 微秒；其他值按 12
 例: 30 00 0A ... → CTS, BS=0, STmin=10ms
 ```
 
-### 2.2 发送状态机（TX，T005 目标）
+### 2.2 发送状态机（TX）
 
 ```
                       isotp_send(len <= 7)
@@ -146,7 +139,7 @@ Byte2: STmin（0x00-0x7F = 毫秒；0xF1-0xF9 = 100-900 微秒；其他值按 12
 `STmin=0` 使用 1ns 的最小 timerfd tick 让出当前 epoll 回调，不能把零值直接
 传给 `timerfd_settime()`（零值表示停用定时器）。
 
-### 2.3 接收状态机（RX，T004 已实现）
+### 2.3 接收状态机（RX）
 
 ```
      ┌──────┐  路由到 SF：长度和 padding 校验 → 提取数据 → on_message()，留在 IDLE
@@ -185,8 +178,8 @@ RX 与 TX 状态正交。即使 TX 正在 WAIT_FC/WAIT_STMIN，新请求仍可�
 
 ### 2.5 流控策略
 
-- 本 ECU 作为接收方（T004）：固定回复 `FC(CTS, BS=0, STmin=0)`，即不对发送方限速（vcan 回环足够快）。内部 FC 直接调用 CAN 帧发送器，不经过 `isotp_send()`，不占用业务 TX 状态。
-- 本 ECU 作为发送方（T005）：必须完整实现对端 FC 的处理（CTS/Wait/Overflow、BS 计数、STmin 定时），因为 Python 测试端会用 can-isotp 的真实流控参数（如 BS=4, STmin=10ms）来考核。
+- 本 ECU 作为接收方：固定回复 `FC(CTS, BS=0, STmin=0)`，即不对发送方限速（vcan 回环足够快）。内部 FC 直接调用 CAN 帧发送器，不经过 `isotp_send()`，不占用业务 TX 状态。
+- 本 ECU 作为发送方：必须完整实现对端 FC 的处理（CTS/Wait/Overflow、BS 计数、STmin 定时），Python 测试端会使用 can-isotp 的真实流控参数（如 BS=4, STmin=10ms）验证流控行为。
 
 ### 2.6 超时参数
 
@@ -213,7 +206,7 @@ RX 与 TX 状态正交。即使 TX 正在 WAIT_FC/WAIT_STMIN，新请求仍可�
 | CF 的 SN 错乱 | `sn_errors + 1`，丢弃整条重组消息，回 IDLE |
 | 等待 CF 超时（N_Cr） | `timeouts + 1`，丢弃缓冲，回 IDLE |
 | 等待 FC 超时（N_Bs）/ 收到 Overflow | 中止发送，`on_tx_done(ERR)` |
-| FC Wait | 保持 `TX_WAIT_FC`，重新启动 N_Bs；本任务不限制 Wait 帧次数 |
+| FC Wait | 保持 `TX_WAIT_FC`，重新启动 N_Bs；当前实现不限制 Wait 帧次数 |
 | FC padding、FS 或状态无效 | 忽略，不改变 RX/TX 状态 |
 
 ### 2.8 接口规格
@@ -464,7 +457,7 @@ busy 请求不查服务表、不调用 validator/handler、不重置 S3，也不
 - 0x2E 在默认会话 → NRC 0x7F；未解锁 → NRC 0x33。
 - VIN 响应共 20 字节（3+17），必然走多帧传输，是 ISO-TP TX 的天然测试用例。
 
-T008 实现使用静态 DID 表保存五项数据；0xF190 VIN 和 0x0200 采样周期可写，其他三项只读。写入由 validator 先校验 DID、权限和精确长度，handler 仅在 engine 已通过扩展会话和安全权限检查后修改静态值。
+DID 数据使用静态表保存五项数据；0xF190 VIN 和 0x0200 采样周期可写，其他三项只读。写入由 validator 先校验 DID、权限和精确长度，handler 仅在 engine 已通过扩展会话和安全权限检查后修改静态值。
 
 ### 3.9 0x27 SecurityAccess
 
@@ -502,7 +495,7 @@ uint32_t uds_compute_key(uint32_t seed) {
 }
 ```
 
-实现与 Tester 必须逐字节一致，seed/key 在线序上均为大端。该算法用于演示挑战-响应流程与防爆破机制，不追求密码学强度；真实 ECU 通常使用 AES 或 OEM 私有算法。
+实现与 Tester 必须逐字节一致，seed/key 在线序上均为大端。该算法用于验证挑战-响应流程与防爆破机制，不追求密码学强度；真实 ECU 通常使用 AES 或 OEM 私有算法。
 
 ### 3.10 0x19 ReadDTCInformation
 
@@ -518,7 +511,7 @@ uint32_t uds_compute_key(uint32_t seed) {
 
 status 位定义：bit0=testFailed，bit3=confirmedDTC。仅返回 `status & statusMask != 0` 的 DTC；无匹配时返回空列表（仍为肯定响应）。
 
-T009 实现使用三条静态 DTC 记录，数据辅助函数只编码匹配的 3 字节 DTC 编号和 1 字节状态；handler 负责写入 `59 02 09` 头部，engine 统一处理长度、会话和 NRC 分发。
+DTC 数据使用三条静态记录，数据辅助函数只编码匹配的 3 字节 DTC 编号和 1 字节状态；handler 负责写入 `59 02 09` 头部，engine 统一处理长度、会话和 NRC 分发。
 
 ### 3.11 NRC 总表
 
@@ -622,7 +615,7 @@ ECU → Tester : 7E8# 03 7F 2E 7F AA AA AA AA      (NRC 0x7F: 当前会话不支
 
 以下条目均为**有意取舍**：实现与本文件规格完全一致且有测试锁定，不是缺陷，
 但与 ISO 标准的推荐做法或常见实现存在差异。逐条给出标准侧说法、本项目行为
-和影响，作为对外讲解与后续评估是否放宽的事实基准。
+和影响，作为协议互操作评估与后续放宽调整的依据。
 
 1. **接收帧验收严格性（ISO 15765-2）**：本项目只接受 DLC=8 且未用字节均为
    0xAA 的帧（第 1、2.7 节），`strict` 场景锁定该行为。标准接收端一般被要求

@@ -28,7 +28,6 @@
 ├── docs/
 │   ├── spec/             # requirements.md / architecture.md / design.md
 │   ├── adr/              # 架构决策记录
-│   ├── roadmap.md        # 里程碑与路线图
 │   ├── verification.md   # 验证记录
 │   └── wireshark/        # 抓包截图证据
 ├── include/              # can_driver.h / isotp.h / uds.h

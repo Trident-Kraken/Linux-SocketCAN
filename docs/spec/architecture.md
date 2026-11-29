@@ -1,15 +1,8 @@
 # vUDS 系统架构
 
-| 项目 | 内容 |
-|---|---|
-| 版本 | v1.3 |
-| 日期 | 2026-08-03 |
-| 状态 | 已评审（实现与 T010 验证基线） |
-| 修订 | v1.3：同步最终模块目录和资源生命周期验证状态 |
-| 关联文档 | [需求规格](requirements.md)、[详细设计](design.md)、[AGENTS.md](../../AGENTS.md) |
-| 变更规则 | 见[需求规格第 7 节](requirements.md#7-文档变更规则) |
+> 相关文档：[需求规格](requirements.md) · [详细设计](design.md) · [工程规范](../../AGENTS.md)
 
-本文件是系统上下文、模块边界、依赖方向、进程模型、事件模型和工程目录的权威来源。协议字段与状态机以[详细设计](design.md)为准，目标和验收以[需求规格](requirements.md)为准。
+本文件说明系统上下文、模块边界、依赖方向、进程模型、事件模型和工程目录结构。协议字段与状态机以[详细设计](design.md)为准，目标和验收以[需求规格](requirements.md)为准。
 
 ## 1. 系统上下文
 
@@ -114,7 +107,7 @@ ISO-TP RX 与 TX 是两个独立状态机，可以在同一个事件循环中同
 | 事件循环 | `epoll_wait` 主循环，按 fd 派发 |
 | 信号 | `sigprocmask(SIG_BLOCK)` + `signalfd` 接入 epoll → 置退出标志，循环退出后关闭 fd、打印统计 |
 | 日志 | `[HH:MM:SS.mmm] [LEVEL] [module] msg`，模块名 can/isotp/uds/main；级别 DEBUG/INFO/WARN/ERROR |
-| 帧日志 | can_driver 在 DEBUG 级输出方向、ID 和数据 hex，是 W1 调试主工具 |
+| 帧日志 | `can_driver` 在 DEBUG 级输出方向、ID 和数据 hex，用于协议帧级排障 |
 | 统计 | `can_frames_rx` / `can_frames_tx` / `uds_requests` / `uds_positive` / `uds_negative` / `isotp_timeouts` / `isotp_sn_errors` |
 
 ## 5. Python Tester 架构
@@ -141,7 +134,6 @@ ISO-TP RX 与 TX 是两个独立状态机，可以在同一个事件循环中同
 │   │   ├── requirements.md
 │   │   ├── architecture.md
 │   │   └── design.md
-│   ├── roadmap.md
 │   ├── verification.md
 │   └── wireshark/
 ├── include/
